@@ -1,4 +1,4 @@
-from typing import List, Union
+from typing import List
 
 from fastapi import APIRouter, Body, Depends, Query, status
 
@@ -26,24 +26,20 @@ async def list_flashcards(
 
 @router.post(
     "",
-    response_model=Union[schemas.FlashcardResponse, List[schemas.FlashcardResponse]],
+    response_model=List[schemas.FlashcardResponse],
     status_code=status.HTTP_201_CREATED,
 )
 async def create_flashcard(
-    payload: Union[schemas.FlashcardCreate, List[schemas.FlashcardCreate]] = Body(...),
+    payload: schemas.FlashcardCreatePayload = Body(...),
     page_title: str | None = Query(None, description="Optional Notion page name override"),
     service: FlashcardService = Depends(get_flashcard_service),
-) -> Union[schemas.FlashcardResponse, List[schemas.FlashcardResponse]]:
-    if isinstance(payload, list):
-        validated = [schemas.FlashcardCreate.model_validate(item) for item in payload]
-        domain_items = [
-            Flashcard(frontside=item.frontside, backside=item.backside or "") for item in validated
-        ]
-        cards = service.add_flashcards_bulk(domain_items, page_title=page_title)
-        return [schemas.FlashcardResponse.model_validate(card.model_dump()) for card in cards]
-
-    card = service.add_flashcard(frontside=payload.frontside, backside=payload.backside or "", page_title=page_title)
-    return schemas.FlashcardResponse.model_validate(card.model_dump())
+) -> List[schemas.FlashcardResponse]:
+    items = payload.to_list()
+    domain_items = [
+        Flashcard(frontside=item.frontside, backside=item.backside or "") for item in items
+    ]
+    cards = service.add_flashcards_bulk(domain_items, page_title=page_title)
+    return [schemas.FlashcardResponse.model_validate(card.model_dump()) for card in cards]
 
 
 @router.post(
@@ -72,11 +68,11 @@ async def update_flashcard(
     status_code=status.HTTP_200_OK,
 )
 async def update_flashcards_bulk(
-    payload: List[schemas.FlashcardUpdateWithId],
+    payload: schemas.FlashcardUpdateBatchPayload,
     page_title: str | None = Query(None, description="Optional Notion page name override"),
     service: FlashcardService = Depends(get_flashcard_service),
 ) -> List[schemas.FlashcardResponse]:
-    validated = [schemas.FlashcardUpdateWithId.model_validate(item) for item in payload]
+    validated = payload.updates
     domain_updates = [
         Flashcard(block_id=item.block_id, frontside=item.frontside, backside=item.backside or "") for item in validated
     ]

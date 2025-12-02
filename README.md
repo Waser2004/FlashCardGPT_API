@@ -121,8 +121,9 @@ GET /flashcards?empty_only=false&page_title=Optional+Page+Name
 POST /flashcards?page_title=Optional+Page+Name
 Content-Type: application/json
 
-- Single create: `{ "frontside": "Question or term", "backside": "Answer or definition" }`
-- Bulk create: `[ { "frontside": "...", "backside": "..." }, { "frontside": "...", "backside": "..." } ]`
+- Body wrapper (object, required):
+  - `flashcard`: single object `{ "frontside": "...", "backside": "..." }`
+  - or `flashcards`: array `[ { "frontside": "...", "backside": "..." }, ... ]`
 ```
 
 #### Update Flashcard
@@ -141,10 +142,12 @@ Content-Type: application/json
 POST /flashcards/bulk-update?page_title=Optional+Page+Name
 Content-Type: application/json
 
-[
-  { "block_id": "block-1", "frontside": "Q1", "backside": "A1" },
-  { "block_id": "block-2", "frontside": "Q2", "backside": "A2" }
-]
+{
+  "updates": [
+    { "block_id": "block-1", "frontside": "Q1", "backside": "A1" },
+    { "block_id": "block-2", "frontside": "Q2", "backside": "A2" }
+  ]
+}
 ```
 
 ### Example API Calls

@@ -13,7 +13,7 @@ def main() -> None:
     print_response("List flashcards", res)
 
     # Create flashcard
-    new_card = {"frontside": "Test front", "backside": "Test back"}
+    new_card = {"flashcard": {"frontside": "Test front", "backside": "Test back"}}
     created = requests.post(
         f"{BASE_URL}/flashcards",
         params={"page_title": "API Testing site"},
@@ -21,7 +21,8 @@ def main() -> None:
         timeout=10,
     )
     created_body = print_response("Created", created)
-    block_id = created_body.get("block_id") if isinstance(created_body, dict) else None
+    first_created = created_body[0] if isinstance(created_body, list) and created_body else None
+    block_id = first_created.get("block_id") if isinstance(first_created, dict) else None
 
     # Update flashcard if we got an id back
     if block_id:

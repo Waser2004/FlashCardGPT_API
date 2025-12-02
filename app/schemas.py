@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class FlashcardBase(BaseModel):
@@ -20,3 +20,26 @@ class FlashcardResponse(FlashcardBase):
 
 class FlashcardUpdateWithId(FlashcardUpdate):
     block_id: str = Field(..., description="Notion block identifier to update")
+
+
+class FlashcardCreatePayload(BaseModel):
+    flashcard: FlashcardCreate | None = None
+    flashcards: list[FlashcardCreate] | None = None
+
+    @model_validator(mode="after")
+    def ensure_payload(self):
+        if not (self.flashcard or self.flashcards):
+            raise ValueError("Provide either 'flashcard' or 'flashcards'.")
+        return self
+
+    def to_list(self) -> list[FlashcardCreate]:
+        items: list[FlashcardCreate] = []
+        if self.flashcard:
+            items.append(self.flashcard)
+        if self.flashcards:
+            items.extend(self.flashcards)
+        return items
+
+
+class FlashcardUpdateBatchPayload(BaseModel):
+    updates: list[FlashcardUpdateWithId]
