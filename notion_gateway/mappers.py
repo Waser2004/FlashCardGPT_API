@@ -79,18 +79,39 @@ def parse_text_with_equations(text: str) -> list[dict]:
 
 
 def markdown_to_rich_text(text: str) -> list[dict]:
-    """Convert a limited subset of Markdown to Notion rich_text with annotations."""
+    """Convert a limited subset of Markdown to Notion rich_text with annotations.
+
+    Math ($...$) is parsed first, then Markdown is applied to non-math segments to avoid
+    formatting breaking equations.
+    """
     tokens: list[dict] = []
-    pattern = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\$[^$]+\$)")
+
+    math_parts = text.split("$")
+    for i, part in enumerate(math_parts):
+        if part == "":
+            continue
+        if i % 2 == 1:
+            # Math segment
+            tokens.append({"type": "equation", "equation": {"expression": part}})
+        else:
+            tokens.extend(_parse_markdown_segment(part))
+
+    return tokens or [{"type": "text", "text": {"content": text}}]
+
+
+def _parse_markdown_segment(segment: str) -> list[dict]:
+    """Parse bold/italic/code in a non-math segment."""
+    tokens: list[dict] = []
+    pattern = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)")
     pos = 0
 
     def append_plain(segment: str):
         if segment:
             tokens.append({"type": "text", "text": {"content": segment}})
 
-    for match in pattern.finditer(text):
+    for match in pattern.finditer(segment):
         if match.start() > pos:
-            append_plain(text[pos : match.start()])
+            append_plain(segment[pos : match.start()])
         token = match.group(0)
         if token.startswith("`"):
             tokens.append(
@@ -116,14 +137,12 @@ def markdown_to_rich_text(text: str) -> list[dict]:
                     "annotations": {"italic": True},
                 }
             )
-        elif token.startswith("$"):
-            tokens.append({"type": "equation", "equation": {"expression": token[1:-1]}})
         pos = match.end()
 
-    if pos < len(text):
-        append_plain(text[pos:])
+    if pos < len(segment):
+        append_plain(segment[pos:])
 
-    return tokens or [{"type": "text", "text": {"content": text}}]
+    return tokens or [{"type": "text", "text": {"content": segment}}]
 
 
 def build_paragraph_block(text: str) -> dict:

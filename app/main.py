@@ -6,7 +6,7 @@ from flashcards import exceptions
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="FlashcardGPT API", version="0.0.4")
+    app = FastAPI(title="FlashcardGPT API", version="0.0.5")
 
     register_exception_handlers(app)
 
