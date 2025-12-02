@@ -26,6 +26,16 @@ class FlashcardRepository(ABC):
     ) -> Optional[Flashcard]:
         raise NotImplementedError
 
+    @abstractmethod
+    def add_flashcards_bulk(self, flashcards: list[Flashcard], page_title: str | None = None) -> list[Flashcard]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def update_flashcards_bulk(
+        self, flashcards: list[Flashcard], page_title: str | None = None
+    ) -> list[Flashcard]:
+        raise NotImplementedError
+
 
 class NotionFlashcardRepository(FlashcardRepository):
     """Repository backed by Notion toggle blocks."""
@@ -90,6 +100,33 @@ class NotionFlashcardRepository(FlashcardRepository):
             backside=flashcard.backside,
         )
 
+    def add_flashcards_bulk(self, flashcards: list[Flashcard], page_title: str | None = None) -> list[Flashcard]:
+        page_id = self._resolve_page_id(page_title)
+        created: list[Flashcard] = []
+        blocks = [mappers.build_toggle_block(card.frontside, card.backside) for card in flashcards]
+
+        # Append in chunks to reduce requests and avoid timeouts
+        chunk_size = 10
+        for i in range(0, len(blocks), chunk_size):
+            chunk = blocks[i : i + chunk_size]
+            try:
+                result = self.notion.append_children(page_id, chunk)
+            except APIResponseError as exc:
+                raise NotionGatewayError(f"Failed to add flashcards: {exc}") from exc
+
+            results = result.get("results") if isinstance(result, dict) else None
+            for idx, block in enumerate(chunk):
+                created_block = results[idx] if results and idx < len(results) else None
+                created.append(
+                    Flashcard(
+                        block_id=created_block.get("id") if created_block else None,
+                        frontside=flashcards[i + idx].frontside,
+                        backside=flashcards[i + idx].backside,
+                    )
+                )
+
+        return created
+
     def update_flashcard(
         self, block_id: str, flashcard: Flashcard, page_title: str | None = None
     ) -> Optional[Flashcard]:
@@ -106,7 +143,7 @@ class NotionFlashcardRepository(FlashcardRepository):
         return Flashcard(block_id=block_id, frontside=flashcard.frontside, backside=flashcard.backside)
 
     def _update_toggle_frontside(self, block_id: str, text: str) -> None:
-        rich_text = mappers.parse_text_with_equations(text)
+        rich_text = mappers.markdown_to_rich_text(text)
         self.notion.update_block_rich_text(block_id, "toggle", rich_text)
 
     def _update_backside_child(self, block_id: str, backside: str) -> None:
@@ -114,7 +151,7 @@ class NotionFlashcardRepository(FlashcardRepository):
         existing_children = self.notion.get_block_children(block_id)
 
         if backside:
-            rich_text = mappers.parse_text_with_equations(backside)
+            rich_text = mappers.markdown_to_rich_text(backside)
             if existing_children:
                 first_child = existing_children[0]
                 self.notion.update_block_rich_text(first_child["id"], "paragraph", rich_text)
@@ -128,3 +165,17 @@ class NotionFlashcardRepository(FlashcardRepository):
             # Remove children for empty backside
             for child in existing_children:
                 self.notion.delete_block(child["id"])
+
+    def update_flashcards_bulk(
+        self, flashcards: list[Flashcard], page_title: str | None = None
+    ) -> list[Flashcard]:
+        updated: list[Flashcard] = []
+        for card in flashcards:
+            updated_card = self.update_flashcard(
+                block_id=card.block_id or "",
+                flashcard=card,
+                page_title=page_title,
+            )
+            if updated_card:
+                updated.append(updated_card)
+        return updated

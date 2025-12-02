@@ -25,4 +25,8 @@ def get_flashcard_service(
         page_id=settings.notion_page_id,
         page_title=settings.notion_page_title,
     )
-    return FlashcardService(repository)
+    return FlashcardService(
+        repository,
+        max_create_batch=settings.max_bulk_create,
+        max_update_batch=settings.max_bulk_update,
+    )

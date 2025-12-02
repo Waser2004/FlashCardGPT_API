@@ -124,6 +124,7 @@ Content-Type: application/json
 - Body wrapper (object, required):
   - `flashcard`: single object `{ "frontside": "...", "backside": "..." }`
   - or `flashcards`: array `[ { "frontside": "...", "backside": "..." }, ... ]`
+  - `frontside`/`backside` support simple Markdown (bold `**text**`, italic `*text*`, inline code `` `code` ``) and inline LaTeX `$...$` which are converted to Notion rich text.
 ```
 
 #### Update Flashcard
@@ -148,6 +149,9 @@ Content-Type: application/json
     { "block_id": "block-2", "frontside": "Q2", "backside": "A2" }
   ]
 }
+```
+Notes:
+- `frontside`/`backside` support simple Markdown (bold `**text**`, italic `*text*`, inline code `` `code` ``) and inline LaTeX `$...$` which are converted to Notion rich text.
 ```
 
 ### Example API Calls

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from flashcards.models import Flashcard
 
 
@@ -8,7 +10,7 @@ def extract_rich_text(rich_text_array: list[dict]) -> str:
     text = ""
     for item in rich_text_array:
         if item.get("type") == "text":
-            text += item.get("plain_text", "")
+            text += item.get("plain_text", "") or item.get("text", {}).get("content", "")
         elif item.get("type") == "equation":
             expression = item.get("equation", {}).get("expression", "")
             text += f"${expression}$"
@@ -76,12 +78,60 @@ def parse_text_with_equations(text: str) -> list[dict]:
     return rich_text
 
 
+def markdown_to_rich_text(text: str) -> list[dict]:
+    """Convert a limited subset of Markdown to Notion rich_text with annotations."""
+    tokens: list[dict] = []
+    pattern = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\$[^$]+\$)")
+    pos = 0
+
+    def append_plain(segment: str):
+        if segment:
+            tokens.append({"type": "text", "text": {"content": segment}})
+
+    for match in pattern.finditer(text):
+        if match.start() > pos:
+            append_plain(text[pos : match.start()])
+        token = match.group(0)
+        if token.startswith("`"):
+            tokens.append(
+                {
+                    "type": "text",
+                    "text": {"content": token[1:-1]},
+                    "annotations": {"code": True},
+                }
+            )
+        elif token.startswith("**"):
+            tokens.append(
+                {
+                    "type": "text",
+                    "text": {"content": token[2:-2]},
+                    "annotations": {"bold": True},
+                }
+            )
+        elif token.startswith("*"):
+            tokens.append(
+                {
+                    "type": "text",
+                    "text": {"content": token[1:-1]},
+                    "annotations": {"italic": True},
+                }
+            )
+        elif token.startswith("$"):
+            tokens.append({"type": "equation", "equation": {"expression": token[1:-1]}})
+        pos = match.end()
+
+    if pos < len(text):
+        append_plain(text[pos:])
+
+    return tokens or [{"type": "text", "text": {"content": text}}]
+
+
 def build_paragraph_block(text: str) -> dict:
     """Create a Notion paragraph block with parsed rich text."""
     return {
         "object": "block",
         "type": "paragraph",
-        "paragraph": {"rich_text": parse_text_with_equations(text)},
+        "paragraph": {"rich_text": markdown_to_rich_text(text)},
     }
 
 
@@ -91,7 +141,7 @@ def build_toggle_block(frontside: str, backside: str | None = "") -> dict:
         "object": "block",
         "type": "toggle",
         "toggle": {
-            "rich_text": parse_text_with_equations(frontside),
+            "rich_text": markdown_to_rich_text(frontside),
             "color": "default",
         },
     }

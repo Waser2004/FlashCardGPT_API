@@ -1,6 +1,7 @@
 import requests
 
-BASE_URL = "https://flashcardgpt-api.onrender.com/"
+BASE_URL = "http://localhost:80/"
+PAGE_TITLE = "API Testing site"
 
 
 def main() -> None:
@@ -9,33 +10,55 @@ def main() -> None:
     print("Health:", health.status_code, health.json())
 
     # List flashcards
-    res = requests.get(f"{BASE_URL}/flashcards", params={"page_title": "API Testing site"}, timeout=10)
+    res = requests.get(f"{BASE_URL}/flashcards", params={"page_title": PAGE_TITLE}, timeout=15)
     print_response("List flashcards", res)
 
-    # Create flashcard
-    new_card = {"flashcard": {"frontside": "Test front", "backside": "Test back"}}
+    # Bulk create flashcards with Markdown and LaTeX
+    bulk_create = {
+        "flashcards": [
+            {"frontside": "**Bold front**", "backside": "Back with *italic* and `code`"},
+            {"frontside": "Math front $a^2 + b^2 = c^2$", "backside": "Inline math $E=mc^2$"},
+        ]
+    }
     created = requests.post(
         f"{BASE_URL}/flashcards",
-        params={"page_title": "API Testing site"},
-        json=new_card,
-        timeout=10,
+        params={"page_title": PAGE_TITLE},
+        json=bulk_create,
+        timeout=20,
     )
-    created_body = print_response("Created", created)
-    first_created = created_body[0] if isinstance(created_body, list) and created_body else None
-    block_id = first_created.get("block_id") if isinstance(first_created, dict) else None
+    created_body = print_response("Bulk Created", created)
+    created_ids = [
+        item.get("block_id") for item in created_body if isinstance(item, dict) and item.get("block_id")
+    ]
 
-    # Update flashcard if we got an id back
-    if block_id:
-        update_payload = {"frontside": "Updated front", "backside": "Updated back"}
+    # Bulk update the created flashcards
+    if created_ids:
+        updates = {
+            "updates": [
+                {"block_id": created_ids[0], "frontside": "Updated **bold**", "backside": "Updated `code`"},
+                (
+                    {"block_id": created_ids[1], "frontside": "Updated math $x=y$", "backside": "Back *italic*"}
+                    if len(created_ids) > 1
+                    else None
+                ),
+            ]
+        }
+        # Filter out None if only one card
+        updates["updates"] = [u for u in updates["updates"] if u]
+
         updated = requests.post(
-            f"{BASE_URL}/flashcards/{block_id}",
-            params={"page_title": "API Testing site"},
-            json=update_payload,
-            timeout=10,
+            f"{BASE_URL}/flashcards/bulk-update",
+            params={"page_title": PAGE_TITLE},
+            json=updates,
+            timeout=20,
         )
-        print_response("Updated", updated)
+        print_response("Bulk Updated", updated)
     else:
-        print("\nNo block_id returned; skipping update test.")
+        print("\nNo block_id returned; skipping bulk update test.")
+
+    # Final list to confirm writes
+    final_list = requests.get(f"{BASE_URL}/flashcards", params={"page_title": PAGE_TITLE}, timeout=15)
+    print_response("List after updates", final_list)
 
 
 def print_response(label: str, response: requests.Response):

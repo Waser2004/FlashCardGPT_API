@@ -6,8 +6,15 @@ from flashcards.repository import FlashcardRepository
 class FlashcardService:
     """Application service orchestrating flashcard operations."""
 
-    def __init__(self, repository: FlashcardRepository):
+    def __init__(
+        self,
+        repository: FlashcardRepository,
+        max_create_batch: int = 25,
+        max_update_batch: int = 25,
+    ):
         self.repository = repository
+        self.max_create_batch = max_create_batch
+        self.max_update_batch = max_update_batch
 
     def list_flashcards(self, empty_only: bool = False, page_title: str | None = None) -> list[Flashcard]:
         return self.repository.list_flashcards(empty_only=empty_only, page_title=page_title)
@@ -20,11 +27,12 @@ class FlashcardService:
     def add_flashcards_bulk(
         self, items: list[Flashcard], page_title: str | None = None
     ) -> list[Flashcard]:
+        if len(items) > self.max_create_batch:
+            raise FlashcardValidationError(f"Cannot create more than {self.max_create_batch} flashcards per request.")
         created: list[Flashcard] = []
         for item in items:
             self._validate(item.frontside)
-            created.append(self.repository.add_flashcard(item, page_title=page_title))
-        return created
+        return self.repository.add_flashcards_bulk(items, page_title=page_title)
 
     def update_flashcard(
         self, block_id: str, frontside: str, backside: str | None = "", page_title: str | None = None
@@ -39,19 +47,14 @@ class FlashcardService:
     def update_flashcards_bulk(
         self, updates: list[Flashcard], page_title: str | None = None
     ) -> list[Flashcard]:
+        if len(updates) > self.max_update_batch:
+            raise FlashcardValidationError(f"Cannot update more than {self.max_update_batch} flashcards per request.")
         updated_cards: list[Flashcard] = []
         for card in updates:
             if not card.block_id:
                 raise FlashcardValidationError("block_id is required for bulk update items.")
-            updated_cards.append(
-                self.update_flashcard(
-                    block_id=card.block_id,
-                    frontside=card.frontside,
-                    backside=card.backside or "",
-                    page_title=page_title,
-                )
-            )
-        return updated_cards
+            self._validate(card.frontside)
+        return self.repository.update_flashcards_bulk(updates, page_title=page_title)
 
     @staticmethod
     def _validate(frontside: str) -> None:
