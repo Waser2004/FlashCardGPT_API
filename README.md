@@ -1,105 +1,216 @@
 # FlashcardGPT API
 
-This repositry provides an API for a custom GPT on Chatgpt
+A FastAPI-based REST API that manages flashcards stored as Notion toggle blocks. This API is designed to work with a custom GPT on ChatGPT, enabling AI-powered flashcard creation and management directly from Notion.
 
-### Project
-The project creates a API (using the fastAPI library) with the following three endpoints
+## Features
 
-- `GET` flashcards/get(empty)
-    This should return a list of all toogle lists / the toogles that have only a frontside (if empty set to true)
-    The desired return-format: [{"frontside": "...", "backside": "..."}] *May need to include Notion specific data about the block for later updating*
+- **List Flashcards**: Retrieve all flashcards from a Notion page
+- **Create Flashcards**: Add new toggle blocks to Notion as flashcards
+- **Update Flashcards**: Modify existing flashcard content
+- **Filter Options**: Get only empty flashcards (toggles without backsides)
+- **Flexible Page Selection**: Target specific Notion pages by ID or title
 
-- `POST` flashcard/update(block, frontside, backside)
-    This endpoint is used to update a already existing toggle list
+## Project Structure
 
-- `POST` flashcard/add(frontside, backside)
-    This endpoint is used to add a new flashcard
-
-## Implementation Plan
-
-### Base layout
-
-- Keep `README.md`, `pyproject.toml`, `.env.example`, `.gitignore` in the repo root and keep `.venv/` excluded from version control.
-- Use dedicated packages for the API surface (`app/`), flashcard domain logic (`flashcards/`), Notion-specific infrastructure (`notion_gateway/`), automated tests (`tests/`), and helper scripts (`scripts/`).
-- Target folder tree:
-
-```text
-flashcardgpt_api/
-  app/
-    __init__.py
-    main.py
-    config.py
-    dependencies.py
-    api/
-      __init__.py
-      routers/
-        __init__.py
-        flashcards.py
-    schemas.py
-  flashcards/
-    __init__.py
-    models.py
-    repository.py
-    service.py
-  notion_gateway/
-    __init__.py
-    client.py
-    mappers.py
-    dto.py
-  tests/
-    conftest.py
-    test_flashcards_service.py
-    test_flashcards_router.py
-    fixtures/
-      sample_toggle_blocks.json
-  scripts/
-    dump_flashcards.py
-    sync_flashcards.py
+```
+FlashcardGPT_api/
+├── app/                    # Main FastAPI application
+│   ├── main.py            # App initialization and exception handlers
+│   ├── config.py          # Environment configuration
+│   ├── dependencies.py    # Dependency injection
+│   ├── schemas.py         # Pydantic models for API
+│   └── api/routers/       # API endpoints
+│       └── flashcards.py  # Flashcard routes
+├── flashcards/            # Core business logic
+│   ├── models.py          # Flashcard domain models
+│   ├── service.py         # Business logic layer
+│   ├── repository.py      # Data access layer
+│   └── exceptions.py      # Custom exceptions
+├── notion_gateway/        # Notion API integration
+│   ├── client.py          # Notion client wrapper
+│   ├── dto.py             # Data transfer objects
+│   └── mappers.py         # DTO to domain model mapping
+├── scripts/               # Utility scripts
+│   ├── dump_flashcards.py
+│   ├── sync_flashcards.py
+│   └── test_api.py
+└── tests/                 # Test suite
+    ├── test_flashcards_router.py
+    └── test_flashcards_service.py
 ```
 
-### Configuration and wiring
+## Installation
 
-- `app/config.py`: Pydantic `Settings` loading `NOTION_API_KEY`, default page IDs, and other tunables (dotenv locally).
-- `app/dependencies.py`: dependency providers for settings, Notion client, and flashcard service instances.
-- `app/main.py`: FastAPI app factory, health check endpoint, router inclusion.
-- `app/api/routers/flashcards.py`: implement `GET /flashcards`, `POST /flashcards` (create), and `POST /flashcards/{block_id}` (update existing block) leveraging schemas from `app/schemas.py`.
+### Prerequisites
 
-### Domain layer (`flashcards/`)
+- Python 3.10 or higher
+- A Notion account with API access
+- Notion integration token
 
-- `models.py`: dataclasses or Pydantic models representing flashcards and optional Notion metadata.
-- `repository.py`: repository interface describing `list_flashcards(empty_only=False)`, `add_flashcard`, and `update_flashcard`.
-- `service.py`: `FlashcardService` orchestrating repositories, validation, and error translation between API and Notion gateway.
+### Setup
 
-### Notion integration (`notion_gateway/`)
+1. **Clone the repository**:
+   ```bash
+   git clone <repository-url>
+   cd FlashcardGPT_api
+   ```
 
-- `client.py`: wrapper around `notion_client.Client` for search, list, append, and update operations (handles pagination).
-- `dto.py`: typed helpers that match the subset of Notion payloads used (toggle blocks, rich text).
-- `mappers.py`: conversions between Notion DTOs and domain models, including helpers like `extract_toggle_flashcards` and `parse_text_with_equations`. Implement `NotionFlashcardRepository` here or in the domain layer but backed by these mappers.
+2. **Install dependencies**:
+   ```bash
+   pip install -e .
+   ```
 
-### Error handling
+   For development with testing:
+   ```bash
+   pip install -e ".[dev]"
+   ```
 
-- Define custom exceptions (e.g., `FlashcardNotFound`, `NotionGatewayError`) under `flashcards/exceptions.py`.
-- Register FastAPI exception handlers in `app/main.py` to translate domain errors to HTTP responses.
+3. **Configure environment variables**:
+   
+   Create a `secrets.env` file in the project root:
+   ```env
+   NOTION_API_KEY=your_notion_integration_token
+   NOTION_PAGE_ID=your_default_page_id  # Optional
+   NOTION_PAGE_TITLE=your_default_page_title  # Optional
+   NOTION_SEARCH_LIMIT=10  # Optional, defaults to 10
+   ```
 
-### Testing strategy
+   To get your Notion API key:
+   - Go to https://www.notion.so/my-integrations
+   - Create a new integration
+   - Copy the Internal Integration Token
+   - Share the Notion page with your integration
 
-- `tests/fixtures/sample_toggle_blocks.json`: trimmed Notion responses to keep parsing tests deterministic.
-- `tests/test_flashcards_service.py`: unit tests for service logic such as empty-only filtering and validation rules.
-- `tests/test_flashcards_router.py`: FastAPI `TestClient` exercising endpoints with dependency overrides/mocked repositories.
-- Optional `tests/test_notion_repository.py` using VCR.py or stub client to ensure Notion mappings behave.
+## Usage
 
-### Developer experience
+### Running the API Server
 
-- `scripts/dump_flashcards.py`: CLI helper to print current flashcards via the service layer.
-- `scripts/sync_flashcards.py`: bulk sync tool to push local JSON/YAML flashcards to Notion.
-- Expand `README.md` with setup instructions, environment variables, run commands, and API usage examples once implementation matures.
+Start the development server:
+```bash
+uvicorn app.main:app --reload
+```
 
-## Running the API
+The API will be available at `http://localhost:8000`
 
-1. Copy `.env.example` to `secrets.env` and fill in `NOTION_API_KEY` plus either `NOTION_PAGE_ID` or `NOTION_PAGE_TITLE`.
-2. Install dependencies: `pip install -e .[dev]` (or `pip install -e .` for runtime only).
-3. Start the server: `uvicorn app.main:app --reload`.
-4. Available endpoints:
-   - `GET /flashcards?empty_only=true|false&page_title=Your+Page`
-   - `POST /flashcards?page_title=Your+Page` with `{ "frontside": "...", "backside": "..." }`
-   - `POST /flashcards/{block_id}?page_title=Your+Page` to update an existing toggle
+Interactive API documentation (Swagger UI): `http://localhost:8000/docs`
+
+### API Endpoints
+
+#### Health Check
+```http
+GET /health
+```
+
+#### List Flashcards
+```http
+GET /flashcards?empty_only=false&page_title=Optional+Page+Name
+```
+- `empty_only`: Boolean to return only toggles without backsides
+- `page_title`: Optional Notion page name override
+
+#### Create Flashcard
+```http
+POST /flashcards?page_title=Optional+Page+Name
+Content-Type: application/json
+
+{
+  "frontside": "Question or term",
+  "backside": "Answer or definition"
+}
+```
+
+#### Update Flashcard
+```http
+POST /flashcards/{block_id}?page_title=Optional+Page+Name
+Content-Type: application/json
+
+{
+  "frontside": "Updated question",
+  "backside": "Updated answer"
+}
+```
+
+### Example API Calls
+
+Using `curl`:
+```bash
+# List all flashcards
+curl http://localhost:8000/flashcards
+
+# Create a new flashcard
+curl -X POST http://localhost:8000/flashcards \
+  -H "Content-Type: application/json" \
+  -d '{"frontside": "What is FastAPI?", "backside": "A modern Python web framework"}'
+
+# Update a flashcard
+curl -X POST http://localhost:8000/flashcards/abc123 \
+  -H "Content-Type: application/json" \
+  -d '{"frontside": "Updated question", "backside": "Updated answer"}'
+```
+
+### Utility Scripts
+
+The `scripts/` directory contains helpful utilities:
+
+- **dump_flashcards.py**: Export flashcards from Notion
+- **sync_flashcards.py**: Synchronize flashcards between environments
+- **test_api.py**: Test API endpoints
+
+## Testing
+
+Run the test suite:
+```bash
+pytest
+```
+
+Run with coverage:
+```bash
+pytest --cov=app --cov=flashcards --cov=notion_gateway
+```
+
+## Architecture
+
+The application follows a clean architecture pattern:
+
+1. **API Layer** (`app/`): FastAPI routes, request/response models, and dependency injection
+2. **Service Layer** (`flashcards/service.py`): Business logic and orchestration
+3. **Repository Layer** (`flashcards/repository.py`): Data access abstraction
+4. **Gateway Layer** (`notion_gateway/`): External Notion API integration
+
+This separation ensures testability, maintainability, and clear separation of concerns.
+
+## Configuration
+
+Configuration is managed through environment variables using Pydantic Settings:
+
+- `NOTION_API_KEY` (required): Your Notion integration token
+- `NOTION_PAGE_ID` (optional): Default page ID to use
+- `NOTION_PAGE_TITLE` (optional): Default page title to search for
+- `NOTION_SEARCH_LIMIT` (optional): Maximum number of pages to search (default: 10)
+
+You can override the default page on a per-request basis using the `page_title` query parameter.
+
+## Error Handling
+
+The API includes custom exception handling:
+
+- `404`: Flashcard not found
+- `422`: Validation error (invalid flashcard data)
+- `502`: Notion gateway error (external API issues)
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Add tests for new functionality
+5. Ensure all tests pass
+6. Submit a pull request
+
+## License
+
+This project is provided as-is for use with custom GPT applications.
+
+## Support
+
+For issues or questions, please open an issue on the GitHub repository.
