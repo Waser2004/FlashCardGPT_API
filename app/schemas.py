@@ -16,3 +16,7 @@ class FlashcardUpdate(FlashcardBase):
 
 class FlashcardResponse(FlashcardBase):
     block_id: str | None = Field(None, description="Notion block identifier")
+
+
+class FlashcardUpdateWithId(FlashcardUpdate):
+    block_id: str = Field(..., description="Notion block identifier to update")
