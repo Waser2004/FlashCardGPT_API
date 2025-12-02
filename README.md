@@ -94,6 +94,14 @@ The API will be available at `http://localhost:8000`
 
 Interactive API documentation (Swagger UI): `http://localhost:8000/docs`
 
+### Docker
+
+Build and run with your environment file:
+```bash
+docker build -t flashcardgpt-api .
+docker run -p 8000:8000 --env-file ./secrets.env flashcardgpt-api
+```
+
 ### API Endpoints
 
 #### Health Check
