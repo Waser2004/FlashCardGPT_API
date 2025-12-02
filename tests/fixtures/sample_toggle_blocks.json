@@ -1,0 +1,57 @@
+[
+  {
+    "object": "block",
+    "id": "block-1",
+    "type": "toggle",
+    "toggle": {
+      "rich_text": [
+        {
+          "type": "text",
+          "plain_text": "Question?",
+          "text": {
+            "content": "Question?"
+          }
+        }
+      ],
+      "color": "default"
+    },
+    "has_children": true,
+    "children": [
+      {
+        "object": "block",
+        "id": "child-1",
+        "type": "paragraph",
+        "paragraph": {
+          "rich_text": [
+            {
+              "type": "text",
+              "plain_text": "Answer",
+              "text": {
+                "content": "Answer"
+              }
+            }
+          ]
+        },
+        "has_children": false
+      }
+    ]
+  },
+  {
+    "object": "block",
+    "id": "block-2",
+    "type": "toggle",
+    "toggle": {
+      "rich_text": [
+        {
+          "type": "text",
+          "plain_text": "Empty backside",
+          "text": {
+            "content": "Empty backside"
+          }
+        }
+      ],
+      "color": "default"
+    },
+    "has_children": false
+  }
+]

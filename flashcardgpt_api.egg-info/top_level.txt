@@ -1,0 +1,4 @@
+app
+flashcards
+notion_gateway
+scripts
