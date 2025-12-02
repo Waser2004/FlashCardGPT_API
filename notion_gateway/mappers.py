@@ -79,70 +79,105 @@ def parse_text_with_equations(text: str) -> list[dict]:
 
 
 def markdown_to_rich_text(text: str) -> list[dict]:
-    """Convert a limited subset of Markdown to Notion rich_text with annotations.
+    """Convert Markdown subset to Notion rich text with correct math + formatting order.
 
-    Math ($...$) is parsed first, then Markdown is applied to non-math segments to avoid
-    formatting breaking equations.
+    - Math ($...$) is preserved as equation blocks.
+    - Bold/italic can span across math; equations themselves cannot be bolded, but surrounding text keeps styling.
+    - Inline code uses backticks and ignores bold/italic.
     """
     tokens: list[dict] = []
 
-    math_parts = text.split("$")
-    for i, part in enumerate(math_parts):
-        if part == "":
+    bold = False
+    italic = False
+    code = False
+    in_math = False
+
+    buffer: list[str] = []
+    code_buffer: list[str] = []
+    math_buffer: list[str] = []
+
+    def flush_text():
+        if buffer:
+            token = {"type": "text", "text": {"content": "".join(buffer)}}
+            if bold or italic:
+                token["annotations"] = {"bold": bold, "italic": italic}
+            tokens.append(token)
+            buffer.clear()
+
+    def flush_code():
+        if code_buffer:
+            tokens.append(
+                {"type": "text", "text": {"content": "".join(code_buffer)}, "annotations": {"code": True}}
+            )
+            code_buffer.clear()
+
+    def flush_math():
+        if math_buffer:
+            tokens.append({"type": "equation", "equation": {"expression": "".join(math_buffer)}})
+            math_buffer.clear()
+
+    i = 0
+    while i < len(text):
+        ch = text[i]
+
+        # Bold toggle (**)
+        if not code and not in_math and text.startswith("**", i):
+            flush_text()
+            bold = not bold
+            i += 2
             continue
-        if i % 2 == 1:
-            # Math segment
-            tokens.append({"type": "equation", "equation": {"expression": part}})
+
+        # Italic toggle (*)
+        if not code and not in_math and ch == "*":
+            flush_text()
+            italic = not italic
+            i += 1
+            continue
+
+        # Inline code
+        if not in_math and ch == "`":
+            if code:
+                flush_code()
+                code = False
+            else:
+                flush_text()
+                code = True
+            i += 1
+            continue
+
+        # Math
+        if not code and ch == "$":
+            if in_math:
+                flush_math()
+                in_math = False
+            else:
+                flush_text()
+                in_math = True
+            i += 1
+            continue
+
+        # Regular characters
+        if in_math:
+            math_buffer.append(ch)
+        elif code:
+            code_buffer.append(ch)
         else:
-            tokens.extend(_parse_markdown_segment(part))
+            buffer.append(ch)
+        i += 1
 
-    return tokens or [{"type": "text", "text": {"content": text}}]
+    # Flush remaining buffers
+    flush_text()
+    flush_code()
+    flush_math()
 
+    # Clean empty annotations
+    cleaned: list[dict] = []
+    for token in tokens:
+        if token.get("annotations") == {}:
+            token.pop("annotations", None)
+        cleaned.append(token)
 
-def _parse_markdown_segment(segment: str) -> list[dict]:
-    """Parse bold/italic/code in a non-math segment."""
-    tokens: list[dict] = []
-    pattern = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)")
-    pos = 0
-
-    def append_plain(segment: str):
-        if segment:
-            tokens.append({"type": "text", "text": {"content": segment}})
-
-    for match in pattern.finditer(segment):
-        if match.start() > pos:
-            append_plain(segment[pos : match.start()])
-        token = match.group(0)
-        if token.startswith("`"):
-            tokens.append(
-                {
-                    "type": "text",
-                    "text": {"content": token[1:-1]},
-                    "annotations": {"code": True},
-                }
-            )
-        elif token.startswith("**"):
-            tokens.append(
-                {
-                    "type": "text",
-                    "text": {"content": token[2:-2]},
-                    "annotations": {"bold": True},
-                }
-            )
-        elif token.startswith("*"):
-            tokens.append(
-                {
-                    "type": "text",
-                    "text": {"content": token[1:-1]},
-                    "annotations": {"italic": True},
-                }
-            )
-        pos = match.end()
-
-    if pos < len(segment):
-        append_plain(segment[pos:])
-
-    return tokens or [{"type": "text", "text": {"content": segment}}]
+    return cleaned or [{"type": "text", "text": {"content": text}}]
 
 
 def build_paragraph_block(text: str) -> dict:
