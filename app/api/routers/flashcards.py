@@ -43,6 +43,24 @@ async def create_flashcard(
 
 
 @router.post(
+    "/bulk-update",
+    response_model=List[schemas.FlashcardResponse],
+    status_code=status.HTTP_200_OK,
+)
+async def update_flashcards_bulk(
+    payload: schemas.FlashcardUpdateBatchPayload,
+    page_title: str | None = Query(None, description="Optional Notion page name override"),
+    service: FlashcardService = Depends(get_flashcard_service),
+) -> List[schemas.FlashcardResponse]:
+    validated = payload.updates
+    domain_updates = [
+        Flashcard(block_id=item.block_id, frontside=item.frontside, backside=item.backside or "") for item in validated
+    ]
+    updated = service.update_flashcards_bulk(domain_updates, page_title=page_title)
+    return [schemas.FlashcardResponse.model_validate(card.model_dump()) for card in updated]
+
+
+@router.post(
     "/{block_id}",
     response_model=schemas.FlashcardResponse,
     status_code=status.HTTP_200_OK,
@@ -60,21 +78,3 @@ async def update_flashcard(
         page_title=page_title,
     )
     return schemas.FlashcardResponse.model_validate(card.model_dump())
-
-
-@router.post(
-    "/bulk-update",
-    response_model=List[schemas.FlashcardResponse],
-    status_code=status.HTTP_200_OK,
-)
-async def update_flashcards_bulk(
-    payload: schemas.FlashcardUpdateBatchPayload,
-    page_title: str | None = Query(None, description="Optional Notion page name override"),
-    service: FlashcardService = Depends(get_flashcard_service),
-) -> List[schemas.FlashcardResponse]:
-    validated = payload.updates
-    domain_updates = [
-        Flashcard(block_id=item.block_id, frontside=item.frontside, backside=item.backside or "") for item in validated
-    ]
-    updated = service.update_flashcards_bulk(domain_updates, page_title=page_title)
-    return [schemas.FlashcardResponse.model_validate(card.model_dump()) for card in updated]

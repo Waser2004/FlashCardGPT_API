@@ -34,6 +34,24 @@ class DummyRepository(FlashcardRepository):
                 return updated
         return None
 
+    def add_flashcards_bulk(self, flashcards: list[Flashcard], page_title: str | None = None) -> list[Flashcard]:
+        """Append multiple cards and return the persisted copies with generated ids."""
+        created: list[Flashcard] = []
+        for flashcard in flashcards:
+            created.append(self.add_flashcard(flashcard, page_title=page_title))
+        return created
+
+    def update_flashcards_bulk(
+        self, flashcards: list[Flashcard], page_title: str | None = None
+    ) -> list[Flashcard]:
+        """Update multiple cards; only existing block_ids are returned."""
+        updated: list[Flashcard] = []
+        for flashcard in flashcards:
+            result = self.update_flashcard(flashcard.block_id or "", flashcard, page_title=page_title)
+            if result:
+                updated.append(result)
+        return updated
+
 
 @pytest.fixture()
 def dummy_repository() -> DummyRepository:
